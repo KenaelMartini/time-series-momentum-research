@@ -50,6 +50,14 @@ def calculate_performance_metrics(returns, risk_free_rate=0):
     }
 
 def calculate_break_even_cost(metrics_df, cost_scenarios):
+    """
+    Estimate the transaction cost at which CAGR becomes zero
+    using linear interpolation between cost scenarios.
+
+    Returns the break-even cost in basis points (bps),
+    or None if no crossing is identified within the tested range.
+    """
+
     scenarios = sorted(cost_scenarios, key=cost_scenarios.get)
 
     for i in range(0, len(scenarios) - 1, 1):
@@ -73,3 +81,11 @@ def calculate_break_even_cost(metrics_df, cost_scenarios):
             return c2
 
     return None
+
+def calculate_compounded_return(returns):
+    """
+    Calculate the compounded return over a given period.
+    """
+    cumulative_return = ((1 + returns).prod() - 1)
+    
+    return cumulative_return

@@ -3,6 +3,8 @@ import pandas as pd
 
 from src.signals import calculate_momentum, generate_signals
 
+
+
 def build_tsmom_positions(monthly_prices, lookback=12):
     momentum = calculate_momentum(monthly_prices, lookback=lookback)
     signals = generate_signals(momentum)
@@ -10,17 +12,23 @@ def build_tsmom_positions(monthly_prices, lookback=12):
 
     return signals, positions
 
+
+
 def calculate_portfolio_weights(positions):
     n_tickers = len(positions.columns)
     portfolio_weights = positions / n_tickers
 
     return portfolio_weights
 
+
+
 def calculate_portfolio_exposure(portfolio_weights):
     gross_exposure = portfolio_weights.abs().sum(axis=1, min_count=1)
     net_exposure = portfolio_weights.sum(axis=1, min_count=1)
 
     return gross_exposure, net_exposure
+
+
 
 def calculate_gross_portfolio_returns(monthly_prices, portfolio_weights):
     n_assets = len(portfolio_weights.columns)
@@ -29,6 +37,8 @@ def calculate_gross_portfolio_returns(monthly_prices, portfolio_weights):
     gross_portfolio_returns = weighted_returns.sum(axis=1, min_count=n_assets)
 
     return asset_returns, weighted_returns, gross_portfolio_returns
+
+
 
 def build_benchmark_weights(portfolio_weights):
     """
@@ -39,6 +49,8 @@ def build_benchmark_weights(portfolio_weights):
 
     return benchmark_weights
 
+
+
 def calculate_signal_turnover(portfolio_weights):
     """
     Calculate signal-driven turnover from changes in target portfolio weights.
@@ -47,6 +59,8 @@ def calculate_signal_turnover(portfolio_weights):
     signal_turnover = (portfolio_weights.diff()).abs().sum(axis=1, min_count=len(portfolio_weights.columns))
 
     return signal_turnover
+
+
 
 def calculate_drifted_weights(portfolio_weights, asset_returns, gross_portfolio_returns):
     """
@@ -60,6 +74,8 @@ def calculate_drifted_weights(portfolio_weights, asset_returns, gross_portfolio_
     return drifted_weights
 
 
+
+
 def calculate_portfolio_turnover(portfolio_weights, drifted_weights):
     """
     Calculate drift-adjusted portfolio turnover required
@@ -70,6 +86,8 @@ def calculate_portfolio_turnover(portfolio_weights, drifted_weights):
 
     return actual_portfolio_turnover
 
+
+
 def calculate_transaction_costs(actual_portfolio_turnover, cost_rate):
     """
     Calculate transaction costs using a proportional cost model.
@@ -79,6 +97,8 @@ def calculate_transaction_costs(actual_portfolio_turnover, cost_rate):
 
     return transaction_costs
 
+
+
 def calculate_net_portfolio_returns(gross_portfolio_returns, transaction_costs):
     """
     Calculate net portfolio returns after transaction costs.
@@ -87,6 +107,8 @@ def calculate_net_portfolio_returns(gross_portfolio_returns, transaction_costs):
     net_returns = gross_portfolio_returns - transaction_costs
 
     return net_returns
+
+
 
 def run_tsmom_backtest(monthly_prices, lookback=12, cost_rate=0.001):
     """
@@ -184,3 +206,37 @@ def run_tsmom_backtest(monthly_prices, lookback=12, cost_rate=0.001):
             "net_returns" : net_benchmark_returns
         }
     }
+
+def calculate_dynamic_weights(target_weights, asset_returns, rebalancing_mask):
+    """
+    Construct dynamic portfolio weights under a specified
+    rebalancing schedule, allowing weights to drift naturally
+    between scheduled rebalancing dates.
+    """
+
+    dynamic_weights = pd.DataFrame(index=target_weights.index, columns=target_weights.columns, dtype=float)
+    valid_weights = target_weights.notna().all(axis=1)
+
+    if not valid_weights.any():
+        raise ValueError("No valid target weights available")
+
+    first_valid_date = valid_weights.idxmax()
+    dynamic_weights.loc[first_valid_date] = target_weights.loc[first_valid_date]
+    valid_dates = target_weights.loc[first_valid_date:].index
+
+    for i in range(1, len(valid_dates)):
+        current_date = valid_dates[i]
+        previous_date = valid_dates[i - 1]
+
+        if rebalancing_mask.loc[current_date]:
+            dynamic_weights.loc[current_date] = target_weights.loc[current_date]
+
+        else:
+            previous_weights = dynamic_weights.loc[previous_date]
+            previous_asset_returns = asset_returns.loc[previous_date]
+            previous_portfolio_return = (previous_weights * previous_asset_returns).sum()
+
+            drifted_weights = (previous_weights * (1 + previous_asset_returns)) / (1 + previous_portfolio_return)
+            dynamic_weights.loc[current_date] = drifted_weights
+
+    return dynamic_weights
